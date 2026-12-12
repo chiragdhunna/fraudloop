@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from sentinel.schema import Decision, Label
@@ -48,6 +49,7 @@ class Registry:
 class Store:
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._writer = Lock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
@@ -105,6 +107,14 @@ class Store:
         finally:
             db.close()
 
+    @contextmanager
+    def write(self) -> Iterator[sqlite3.Connection]:
+        # SQLite serializes writes across processes. Queue local requests before opening
+        # the transaction so they do not spend latency on SQLite's lock backoff.
+        with self._writer, self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+
     @staticmethod
     def registry_in(db: sqlite3.Connection) -> Registry:
         row = db.execute("SELECT generation, champion FROM registry WHERE singleton = 1").fetchone()
@@ -152,8 +162,7 @@ class Store:
         if not scored:
             return {}
         digests = {event.decision.event_id: event.digest for event in scored}
-        with self.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.write() as db:
             existing = self.select_events(db, tuple(digests))
             self.check_digests(existing, digests)
             pending = [event for event in scored if event.decision.event_id not in existing]
@@ -183,8 +192,7 @@ class Store:
         ids = [label.event_id for label in labels]
         placeholders = ", ".join("?" for _ in ids)
         received_us = epoch_us(now)
-        with self.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.write() as db:
             events = self.select_events(db, ids)
             known = {
                 row["event_id"]: row
@@ -296,8 +304,7 @@ class Store:
         expected: Registry,
         as_of: datetime,
     ) -> None:
-        with self.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.write() as db:
             if self.registry_in(db) != expected:
                 raise Conflict(
                     "registry changed during training, run again against the new champion"
@@ -324,8 +331,7 @@ class Store:
             )
 
     def rollback(self, version: str, expected: Registry) -> None:
-        with self.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.write() as db:
             if self.registry_in(db) != expected:
                 raise Conflict("registry changed during rollback, retry against the new champion")
             row = db.execute("SELECT outcome FROM runs WHERE version = ?", (version,)).fetchone()

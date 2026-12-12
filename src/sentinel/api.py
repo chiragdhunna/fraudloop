@@ -123,11 +123,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ready", "model_version": scorer.active().version}
 
     def record(scored: list[Decision]) -> None:
-        for decision in scored:
-            if decision.replayed:
-                replays.inc()
-            else:
-                decisions.labels(decision.action).inc()
+        repeated = sum(decision.replayed for decision in scored)
+        flagged = sum(decision.action == "review" and not decision.replayed for decision in scored)
+        replays.inc(repeated)
+        decisions.labels("review").inc(flagged)
+        decisions.labels("approve").inc(len(scored) - flagged - repeated)
 
     @app.post("/v1/score", tags=["scoring"], dependencies=[Depends(authorize)])
     def score(transaction: Transaction) -> Decision:

@@ -191,7 +191,7 @@ def parser() -> argparse.ArgumentParser:
     benchmark.add_argument("--url", default="http://127.0.0.1:8000")
     benchmark.add_argument("--batch-size", type=int, default=128)
     benchmark.add_argument("--requests", type=int, default=200)
-    benchmark.add_argument("--concurrency", type=int, default=8)
+    benchmark.add_argument("--concurrency", type=int, default=2)
     return root
 
 
