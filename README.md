@@ -1,14 +1,29 @@
-# Sentinel Fraud Ops
+<p align="center">
+  <img src="docs/fraudloop-logo.png" alt="FraudLoop logo" width="144" height="144">
+</p>
 
-Sentinel is an end-to-end MLOps system for real-time card fraud scoring. It serves a versioned risk model, records each decision, joins delayed fraud outcomes, and retrains when traffic shifts. A challenger takes over only after it passes evaluation gates against the serving model on the same chronological holdout.
+<h1 align="center">FraudLoop</h1>
 
-![Sentinel operations console with transaction activity, model status, and scoring decisions](docs/console.png)
+<p align="center"><strong>Real-time card fraud detection and MLOps</strong></p>
+
+<p align="center">
+  <a href="#run-the-demo">Run the demo</a> ·
+  <a href="#what-the-replay-demonstrated">Model results</a> ·
+  <a href="#measured-serving-performance">Benchmarks</a> ·
+  <a href="#system-design">Architecture</a>
+</p>
+
+FraudLoop serves a versioned risk model, records each card transaction decision, and joins delayed fraud outcomes. When traffic shifts, it trains a challenger and promotes it only after it passes evaluation gates against the serving model on the same chronological holdout.
+
+![Operations console showing transaction activity, model status, and scoring decisions](docs/console.png)
 
 ## Run the demo
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run this from the repository root.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then clone the repository and start the demo.
 
 ```sh
+git clone https://github.com/chiragdhunna/fraudloop.git
+cd fraudloop
 uv sync --locked
 uv run sentinel demo --serve
 ```
@@ -84,4 +99,4 @@ uv run --locked pytest
 uv run --locked sentinel bench --batch-size 128 --requests 200 --concurrency 2
 ```
 
-Run the benchmark against a demo or test state because it writes new scored transactions. [GitHub Actions](../../actions) runs the Windows and Ubuntu test matrix, builds the Python distribution, and checks the Docker Compose stack.
+Run the benchmark against a demo or test state because it writes new scored transactions. [GitHub Actions](https://github.com/chiragdhunna/fraudloop/actions) runs the Windows and Ubuntu test matrix, builds the Python distribution, and checks the Docker Compose stack.
