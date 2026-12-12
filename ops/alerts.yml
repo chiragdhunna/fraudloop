@@ -1,0 +1,22 @@
+groups:
+  - name: sentinel
+    rules:
+      - alert: SentinelScoringUnavailable
+        expr: up{job="sentinel"} == 0 or sentinel_model_ready{job="sentinel"} == 0
+        for: 1m
+        annotations:
+          summary: Sentinel is unreachable or has no serving model
+      - alert: SentinelScoringLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le, route) (rate(sentinel_http_request_seconds_bucket{route=~"score|batch"}[5m]))) > 0.2
+        for: 5m
+        annotations:
+          summary: Scoring route p95 is above 200 ms
+      - alert: SentinelScoringErrorsHigh
+        expr: |
+          (
+            sum(rate(sentinel_http_requests_total{route=~"score|batch",status=~"5.."}[5m]))
+            / sum(rate(sentinel_http_requests_total{route=~"score|batch"}[5m]))
+          ) > 0.01
+        for: 5m
+        annotations:
+          summary: More than 1% of scoring requests returned server errors

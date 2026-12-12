@@ -1,0 +1,54 @@
+name: sentinel
+
+x-sentinel: &sentinel
+  build: .
+  image: sentinel-fraud-ops:local
+  environment:
+    SENTINEL_API_KEY: ${SENTINEL_API_KEY:-}
+  volumes:
+    - state:/state
+
+services:
+  initialize:
+    <<: *sentinel
+    command: ["demo"]
+    restart: "no"
+
+  api:
+    <<: *sentinel
+    depends_on:
+      initialize:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  worker:
+    <<: *sentinel
+    command: ["worker", "--interval", "60"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus:/prometheus
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  state:
+  prometheus:
