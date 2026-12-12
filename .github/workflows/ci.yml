@@ -1,0 +1,46 @@
+name: Sentinel CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.19"
+      - run: uv sync --locked --python 3.12
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: node --check src/sentinel/static/dashboard.js
+      - run: uv run --locked pytest
+      - run: uv build --no-sources
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose up --build -d --wait --wait-timeout 240
+      - name: Verify API, champion, and Prometheus rules
+        run: |
+          curl --fail --silent http://127.0.0.1:8000/readyz
+          curl --fail --silent http://127.0.0.1:8000/ | grep -q 'Fraud operations'
+          curl --fail --silent http://127.0.0.1:8000/v1/operations |
+            jq -e '.history | length >= 2 and any(.trigger == "feature_drift" and .outcome=="promoted")'
+          docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+      - name: Show service logs
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Shut down containers
+        if: always()
+        run: docker compose down -v
